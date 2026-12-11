@@ -1,69 +1,49 @@
 # QuizNova Platform Infrastructure - Agent Guidelines
 
-This guide establishes the architectural context, multi-machine workflow,
-secrets management, and local emulation rules for agents working on this
-codebase.
+This guide establishes the architectural context, multi-machine workflow, secrets management, and local emulation rules for agents working on this codebase.
 
 ---
 
 ## 1. Repository Ecosystem & Architecture
 
-This repository (`quiznova-infra`) serves as the platform control plane and
-single source of truth for the `quiz-nova` organization.
+This repository (`quiznova-infra`) serves as the platform control plane and single source of truth for the `quiz-nova` organization.
 
 ### Repository Links & Roles
 
 1. **`quiznova-infra` (Current Repository)**:
-   - Platform Infrastructure as Code managed via Terraform and GitHub App
-     automation (`quiznova-terraform-bot`).
-   - Provisions organization repositories, environment branch protection rules,
-     Azure OIDC workload identities, and foundational Azure resources (resource
-     group `quiznova-rg`, storage account `stquiznova`, and tfstate blob
-     containers).
+   - Platform Infrastructure as Code managed via Terraform and GitHub App automation (`quiznova-terraform-bot`).
+   - Provisions organization repositories, environment branch protection rules, Azure OIDC workload identities, and foundational Azure resources (resource group `quiznova-rg`, storage account `stquiznova`, and tfstate blob containers).
 2. **`quiznova-api` (`../quiznova-api`)**:
    - Backend service built with .NET 10 (ASP.NET Core Clean Architecture).
-   - Stores domain data in MongoDB Atlas and uses PostgreSQL for the
-     Transactional Outbox pattern and Identity.
-   - Deployed as Azure Container Apps (`quiznova-api-dev`, `stg`, `prd`) using
-     Managed Identities for Azure Key Vault secret access.
+   - Stores domain data in MongoDB Atlas and uses PostgreSQL for the Transactional Outbox pattern and Identity.
+   - Deployed as Azure Container Apps (`quiznova-api-dev`, `stg`, `prd`) using Managed Identities for Azure Key Vault secret access.
 3. **`quiznova-web` (`../quiznova-web`)**:
    - Single Page Application built with Angular 21.
-   - Production is hosted on **GitHub Pages CDN** for apex domain `quiznova.dev`
-     and `www`.
-   - Development and staging previews run as Azure Container Apps
-     (`quiznova-web-dev`, `stg`) with scale-to-zero enabled.
+   - Production is hosted on **GitHub Pages CDN** for apex domain `quiznova.dev` and `www`.
+   - Development and staging previews run as Azure Container Apps (`quiznova-web-dev`, `stg`) with scale-to-zero enabled.
 
 ---
 
-## 2. Multi-Machine Development Protocol
+## 2. Multi-Machine Workflow
 
-The development team operates across several physical machines.
+When switching between workstations, always synchronize with the remote repository before making changes, planning tasks, or running Terraform commands:
 
-> [!IMPORTANT] **Always pull before starting work**: Agents must always
-> synchronize with the remote repository before making changes, planning tasks,
-> or running commands:
->
-> ```bash
-> git pull origin "$(git branch --show-current)"
-> ```
->
-> Never assume local branches reflect the latest commits pushed from other
-> workstations.
+```bash
+git pull origin "$(git branch --show-current)"
+```
+
+Never assume local branches reflect the latest commits pushed from another machine.
 
 ---
 
 ## 3. Secret Management via Doppler
 
-All environment variables, API tokens, and provider credentials are centrally
-managed in Doppler.
+All environment variables, API tokens, and provider credentials are centrally managed in Doppler.
 
 ### Operational Rules
 
-- **Doppler is Mandatory**: Terraform plans and applies cannot execute without
-  Doppler because credentials (GitHub App PEM, Datadog keys, Azure client IDs)
-  are injected dynamically at runtime.
-- **Never Hardcode Secrets**: All secrets must be referenced via Doppler
-  projects.
+- **Doppler is Mandatory**: Terraform plans and applies cannot execute without Doppler because credentials (GitHub App PEM, Datadog keys, Azure client IDs) are injected dynamically at runtime.
+- **Never Hardcode Secrets**: All secrets must be referenced via Doppler projects.
 - **Execution Pattern**: Always prefix commands with `doppler run`:
 
   ```bash
@@ -82,13 +62,9 @@ managed in Doppler.
 
 ## 4. LocalStack Azure Emulation & State Isolation
 
-To avoid exhausting Azure for Students credits and prevent remote state locks,
-local development and integration testing use LocalStack's Azure emulator.
+To avoid exhausting Azure for Students credits and prevent remote state locks, local development and integration testing use LocalStack's Azure emulator.
 
-> [!CAUTION] **Never Run Local Tests Against Real Azure State**: The real Azure
-> state file lives in `stquiznova` blob storage. If Terraform queries LocalStack
-> while pointing to the real Azure state file, Terraform will assume live cloud
-> resources were deleted and will corrupt remote state.
+> [!CAUTION] **Never Run Local Tests Against Real Azure State**: The real Azure state file lives in `stquiznova` blob storage. If Terraform queries LocalStack while pointing to the real Azure state file, Terraform will assume live cloud resources were deleted and will corrupt remote state.
 
 ### Local Tooling & Automation Scripts
 
@@ -96,12 +72,7 @@ Use the version-controlled automation scripts in `scripts/`:
 
 #### 1. Terraform against LocalStack (`scripts/localstack-tf.sh`)
 
-Temporarily generates `localstack_override.tf` (ignored by Git), overrides the
-`azurerm` endpoint to `azure.localhost.localstack.cloud:4566`, switches backend
-state to `localstack.tfstate`, and executes via Doppler. Terraform working data
-is isolated in `~/.cache/quiznova-localstack/` (`TF_DATA_DIR`), so the real
-`.terraform/` stays bound to the `azurerm` backend, and the override file is
-deleted on exit (including failures and Ctrl+C):
+Temporarily generates `localstack_override.tf` (ignored by Git), overrides the `azurerm` endpoint to `azure.localhost.localstack.cloud:4566`, switches backend state to `localstack.tfstate`, and executes via Doppler. Terraform working data is isolated in `~/.cache/quiznova-localstack/` (`TF_DATA_DIR`), so the real `.terraform/` stays bound to the `azurerm` backend, and the override file is deleted on exit (including failures and Ctrl+C):
 
 ```bash
 # Plan changes locally
@@ -114,9 +85,7 @@ deleted on exit (including failures and Ctrl+C):
 ./scripts/localstack-tf.sh plan ../quiznova-api/terraform/environments/dev
 ```
 
-> [!WARNING] **Before any real `plan`/`apply`**, confirm no LocalStack override
-> is present and the backend is `azurerm`. If either check fails, delete the
-> override and run `terraform init -reconfigure` first:
+> [!WARNING] **Before any real `plan`/`apply`**, confirm no LocalStack override is present and the backend is `azurerm`. If either check fails, delete the override and run `terraform init -reconfigure` first:
 >
 > ```bash
 > test ! -f terraform/localstack_override.tf || echo "STOP: override"
@@ -126,8 +95,7 @@ deleted on exit (including failures and Ctrl+C):
 
 #### 2. Cross-Machine State Sync via Cloud Pods (`scripts/snapshot-sync.sh`)
 
-Because the team works across several workstations, LocalStack Pro Cloud Pods
-are used to sync local state snapshots without committing state to Git:
+To sync local state snapshots across workstations without committing state to Git, use LocalStack Pro Cloud Pods:
 
 ```bash
 # Save local state to cloud workspace
@@ -144,8 +112,5 @@ The standard baseline snapshot name is `pod:quiznova-localstack-base`.
 ## 5. Git Safety & Public Repository Rules
 
 - All QuizNova repositories are **public**.
-- Terraform state files (`*.tfstate`) contain plaintext secrets (database
-  connection strings, private keys, tokens).
-- **Rule**: Never remove `.tfstate`, `localstack_*.tf`, or `.lstk/` from
-  `.gitignore`. If state files are accidentally generated, ensure they remain
-  untracked.
+- Terraform state files (`*.tfstate`) contain plaintext secrets (database connection strings, private keys, tokens).
+- **Rule**: Never remove `.tfstate`, `localstack_*.tf`, or `.lstk/` from `.gitignore`. If state files are accidentally generated, ensure they remain untracked.
