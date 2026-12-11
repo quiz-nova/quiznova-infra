@@ -72,8 +72,6 @@ doppler run --project quiznova-infra --config prd -- \
 
 In CI/CD, `.github/workflows/terraform.yml` validates formatting, runs Checkov security checks, plans on pull requests, and applies automatically on merges to `main` using Azure and Doppler OIDC.
 
-For multi-machine workflow and LocalStack Azure emulation instructions, see [DEVELOPMENT.md](DEVELOPMENT.md).
-
 ---
 
 ## Organization Repositories

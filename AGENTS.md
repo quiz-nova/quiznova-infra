@@ -1,6 +1,6 @@
-# QuizNova Platform Infrastructure — Development Guide
+# QuizNova Platform Infrastructure - Agent Guidelines
 
-This guide documents the repository ecosystem, multi-machine workflow, secrets management with Doppler, and LocalStack emulation rules for `quiznova-infra`.
+This guide establishes the architectural context, multi-machine workflow, secrets management, and local emulation rules for agents working on this codebase.
 
 ---
 
